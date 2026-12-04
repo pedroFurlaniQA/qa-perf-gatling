@@ -1,0 +1,22 @@
+# Weekly PRs for Gatling, Maven plugins and GitHub Actions versions.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      maven-plugins:
+        patterns: ["org.apache.maven.plugins:*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly

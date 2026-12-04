@@ -1,0 +1,127 @@
+# ci: unit + integration tests -> smoke load test -> quality gate
+#
+#   tests (JDK 21, 25) ──► smoke ──► quality-gate
+#                             └────► (workflow_dispatch: any simulation / profile)
+#
+# - Em cada push/PR: testes unitários + de integração (simulações contra um stub local,
+#   sem internet) nas duas LTS do Java, depois SmokeSimulation (1 usuário) contra a API demo.
+# - Manual (Actions > ci > Run workflow): escolhe simulação, perfil e taxa.
+# - O relatório HTML do Gatling fica como artifact `gatling-report` (abrir index.html).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      simulation:
+        description: Simulation class
+        type: choice
+        default: perf.simulations.SmokeSimulation
+        options:
+          - perf.simulations.SmokeSimulation
+          - perf.simulations.EcommerceSimulation
+          - perf.simulations.ExampleSimulation
+      profile:
+        description: Load profile
+        type: choice
+        default: smoke
+        options: [smoke, load, stress, spike]
+      rate:
+        description: New users per second (load / stress / spike)
+        default: "2"
+      duration_seconds:
+        description: Seconds at the target rate
+        default: "30"
+      p95_ms:
+        description: Fail if p95 response time (ms) is above
+        default: "10000"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  MAVEN_ARGS: -B --no-transfer-progress
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ["21", "25"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - name: Unit + integration tests (config, profiles, data, simulations vs stub)
+        run: ./mvnw test
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: reports-tests-java${{ matrix.java }}
+          path: |
+            target/scalatest-reports/
+            target/gatling-it/*.log
+          retention-days: 7
+
+  smoke:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Os inputs viram variáveis de ambiente: a simulação lê PROFILE, RATE... direto.
+      SIMULATION: ${{ inputs.simulation || 'perf.simulations.SmokeSimulation' }}
+      PROFILE: ${{ inputs.profile || 'smoke' }}
+      RATE: ${{ inputs.rate || '2' }}
+      DURATION_SECONDS: ${{ inputs.duration_seconds || '30' }}
+      # A API demo é pública, compartilhada e fica longe do runner: a latência dela varia
+      # de 0,7 s a 4 s. Aqui o smoke valida o pipeline e os checks (erros = 0); o SLO de
+      # latência de verdade (P95_MS menor) é para o seu ambiente.
+      P95_MS: ${{ inputs.p95_ms || '10000' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Gatling
+        run: ./mvnw gatling:test -Dgatling.simulationClass="$SIMULATION"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: gatling-report
+          path: target/gatling/
+          retention-days: 14
+
+  quality-gate:
+    needs: [tests, smoke]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verdict
+        env:
+          TESTS: ${{ needs.tests.result }}
+          SMOKE: ${{ needs.smoke.result }}
+          SIMULATION: ${{ inputs.simulation || 'perf.simulations.SmokeSimulation' }}
+        run: |
+          icon() { [ "$1" = success ] && echo "✅" || echo "❌"; }
+          {
+            echo "## Quality gate"
+            echo "| Job | Result |"
+            echo "|---|---|"
+            echo "| Unit + integration tests (JDK 21, 25) | $(icon "$TESTS") $TESTS |"
+            echo "| Gatling \`$SIMULATION\` | $(icon "$SMOKE") $SMOKE |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$TESTS" = success ] && [ "$SMOKE" = success ]

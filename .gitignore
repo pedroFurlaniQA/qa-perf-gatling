@@ -1,0 +1,15 @@
+# Maven / Gatling (reports land in target/gatling)
+target/
+.mvn/wrapper/maven-wrapper.jar
+
+# IDEs
+.idea/
+*.iml
+.bsp/
+.metals/
+.bloop/
+.vscode/*
+!.vscode/extensions.json
+
+# Local config
+.env

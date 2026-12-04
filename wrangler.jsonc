@@ -1,0 +1,14 @@
+// Publica site/index.html como site estático num Cloudflare Worker.
+//   npx wrangler deploy        -> https://qa-perf-gatling.<sua-conta>.workers.dev
+// Para domínio próprio, adicione "routes" com custom_domain (como no projeto qapi).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "qa-perf-gatling",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./site",
+    "not_found_handling": "404-page"
+  }
+}

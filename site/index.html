@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qa-perf-gatling · How to structure a Gatling project</title>
+<meta name="description" content="A reference proof of concept for structuring Gatling + Scala performance tests: layered code, validated configuration, load profiles, SLOs that break the build, and a tested framework.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#eef1f6; --surface:#fff; --ink:#111c2e; --muted:#5b677a; --line:#d6dce6;
+    --accent:#2457e6; --signal:#d9860a; --good:#17865a; --bad:#c9423a;
+    --stage:#0c1524; --stage-2:#142139; --stage-ink:#dbe4f5; --stage-accent:#7aa2ff;
+    --radius:14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0a0f18; --surface:#111a28; --ink:#e6ebf4; --muted:#93a0b5; --line:#223047; --accent:#6f95ff; --signal:#f0a531; --good:#3cc58a; --bad:#ef6b62; }
+  }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 "IBM Plex Sans", system-ui, sans-serif; }
+  h1, h2, h3 { font-family:"Bricolage Grotesque", "IBM Plex Sans", sans-serif; line-height:1.15; margin:0 0 .5em; }
+  h1 { font-size:clamp(2.2rem, 5vw, 3.6rem); font-weight:800; letter-spacing:-.02em; }
+  h2 { font-size:clamp(1.5rem, 3vw, 2.1rem); font-weight:800; }
+  h3 { font-size:1.1rem; font-weight:600; }
+  code, pre { font-family:"IBM Plex Mono", ui-monospace, monospace; font-size:.88em; }
+  :not(pre) > code { background:color-mix(in srgb, var(--accent) 10%, transparent); padding:.1em .35em; border-radius:5px; }
+  a { color:var(--accent); }
+  .wrap { max-width:1080px; margin:0 auto; padding:0 24px; }
+  .muted { color:var(--muted); }
+
+  header.top { position:sticky; top:0; z-index:5; background:color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter:blur(8px); border-bottom:1px solid var(--line); }
+  header.top .wrap { display:flex; align-items:center; gap:24px; height:56px; }
+  header.top strong { font-family:"Bricolage Grotesque", sans-serif; font-size:1.1rem; }
+  header.top nav { display:flex; gap:18px; margin-left:auto; font-size:.92rem; }
+  header.top nav a { color:var(--muted); text-decoration:none; }
+  header.top nav a:hover { color:var(--accent); }
+  @media (max-width:760px) { header.top nav { display:none; } }
+
+  .hero { padding:72px 24px 48px; }
+  .hero p.lead { font-size:1.2rem; max-width:720px; color:var(--muted); }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin:20px 0 28px; }
+  .chip { border:1px solid var(--line); background:var(--surface); border-radius:999px; padding:4px 12px; font-size:.85rem; }
+  .btn { display:inline-block; background:var(--accent); color:#fff; padding:10px 18px; border-radius:10px; text-decoration:none; font-weight:600; }
+  .btn.ghost { background:transparent; color:var(--accent); border:1px solid var(--accent); margin-left:8px; }
+  .stats { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-top:40px; }
+  .stat { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:16px; }
+  .stat b { display:block; font-family:"Bricolage Grotesque", sans-serif; font-size:1.8rem; color:var(--accent); }
+  @media (max-width:760px) { .stats { grid-template-columns:repeat(2, 1fr); } }
+
+  section { padding:56px 0; border-top:1px solid var(--line); }
+  section > .wrap > p.intro { max-width:760px; color:var(--muted); margin-bottom:28px; }
+
+  .stage { background:var(--stage); color:var(--stage-ink); border-radius:var(--radius); padding:28px; overflow-x:auto; }
+  .flow { display:grid; grid-template-columns:repeat(5, minmax(140px, 1fr)); gap:14px; align-items:stretch; min-width:760px; }
+  .node { background:var(--stage-2); border:1px solid #233457; border-radius:12px; padding:14px; position:relative; }
+  .node h3 { color:#fff; font-size:1rem; margin-bottom:4px; }
+  .node p { margin:0; font-size:.84rem; color:#a9b8d6; }
+  .node code { color:var(--stage-accent); background:none; padding:0; font-size:.78rem; }
+  .node:not(:last-child)::after { content:"→"; position:absolute; right:-13px; top:50%; transform:translateY(-50%); color:var(--stage-accent); font-weight:700; }
+  .verdict { display:flex; gap:12px; margin-top:18px; flex-wrap:wrap; font-size:.9rem; }
+  .pill { border-radius:999px; padding:4px 12px; font-family:"IBM Plex Mono", monospace; font-size:.8rem; }
+  .pill.ok { background:color-mix(in srgb, var(--good) 25%, transparent); color:#7fe0b2; }
+  .pill.ko { background:color-mix(in srgb, var(--bad) 25%, transparent); color:#ffaaa4; }
+
+  .grid { display:grid; gap:16px; }
+  .grid > * { min-width:0; }
+  .g4 { grid-template-columns:repeat(4, 1fr); }
+  .g2 { grid-template-columns:repeat(2, 1fr); }
+  @media (max-width:900px) { .g4 { grid-template-columns:repeat(2, 1fr); } }
+  @media (max-width:620px) { .g4, .g2 { grid-template-columns:1fr; } }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:20px; }
+  .card p { margin:.3em 0 0; font-size:.93rem; }
+  .card svg { width:100%; height:70px; display:block; margin:6px 0 10px; }
+  .card svg path { fill:color-mix(in srgb, var(--accent) 18%, transparent); stroke:var(--accent); stroke-width:2; }
+  .card .q { font-style:italic; color:var(--muted); }
+
+  .steps { counter-reset:step; display:grid; gap:18px; }
+  .step { display:grid; grid-template-columns:44px 1fr; gap:16px; }
+  .step::before { counter-increment:step; content:counter(step); width:44px; height:44px; border-radius:50%; background:var(--accent); color:#fff; display:grid; place-items:center; font-family:"Bricolage Grotesque", sans-serif; font-weight:800; font-size:1.2rem; }
+  .step > div { min-width:0; }
+  .step h3 { margin-top:8px; }
+  pre { background:var(--stage); color:var(--stage-ink); border-radius:12px; padding:16px 18px; overflow-x:auto; margin:10px 0 0; line-height:1.5; }
+  pre .c { color:#7f8fae; }
+  pre .k { color:var(--stage-accent); }
+  pre .s { color:#9fe3b8; }
+
+  table { width:100%; border-collapse:collapse; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; font-size:.92rem; }
+  th, td { text-align:left; padding:10px 14px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { background:color-mix(in srgb, var(--accent) 7%, var(--surface)); font-weight:600; }
+  tr:last-child td { border-bottom:0; }
+  .tablewrap { overflow-x:auto; }
+
+  footer { padding:40px 0 60px; border-top:1px solid var(--line); color:var(--muted); font-size:.9rem; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <strong>qa-perf-gatling</strong>
+    <nav>
+      <a href="#how">How it works</a>
+      <a href="#why">Why</a>
+      <a href="#profiles">Load profiles</a>
+      <a href="#tested">Tested</a>
+      <a href="#first">First test</a>
+      <a href="#run">Run anywhere</a>
+      <a href="#config">Configuration</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <h1>How a Gatling project<br>should be structured.</h1>
+    <p class="lead">A proof of concept with Gatling 3.16 and Scala: clean layers, validated configuration, four load profiles from one flag, and SLOs that turn the build red. The framework is tested too, down to negative tests that prove a broken API fails the run. Every choice links to its source.</p>
+    <div class="chips">
+      <span class="chip">Gatling 3.16.1</span><span class="chip">Scala 2.13</span><span class="chip">JDK 17+ · CI 21 &amp; 25</span><span class="chip">Maven Wrapper</span>
+      <span class="chip">ScalaTest</span><span class="chip">Docker</span><span class="chip">Jenkins</span><span class="chip">GitHub Actions</span>
+    </div>
+    <a class="btn" href="#why">Why this structure</a>
+    <a class="btn ghost" href="#first">Write your first test</a>
+    <div class="stats">
+      <div class="stat"><b>1</b><span class="muted">thing to install: a JDK</span></div>
+      <div class="stat"><b>4</b><span class="muted">load profiles, one flag</span></div>
+      <div class="stat"><b>24</b><span class="muted">tests, offline, incl. negative cases</span></div>
+      <div class="stat"><b>0</b><span class="muted">KO in 315 requests of the full journey</span></div>
+    </div>
+  </div>
+
+  <section id="how">
+    <div class="wrap">
+      <h2>How it fits together</h2>
+      <p class="intro">Each layer has one job. A request is written once and reused by every journey. A simulation only says <em>what</em> to run. <em>How much</em> load, and <em>what counts as passing</em>, come from configuration.</p>
+      <div class="stage">
+        <div class="flow">
+          <div class="node"><h3>Config</h3><p>-D flags or env vars, validated before the first request</p><code>TestConfig</code></div>
+          <div class="node"><h3>Endpoints</h3><p>one request + checks on status and body</p><code>ProductApi.byId</code></div>
+          <div class="node"><h3>Scenarios</h3><p>user journeys with data and think time</p><code>Scenarios.purchase</code></div>
+          <div class="node"><h3>Simulations</h3><p>pick the scenarios; the base adds profile and assertions</p><code>run(browse, purchase)</code></div>
+          <div class="node"><h3>Report</h3><p>HTML report in target/gatling and an exit code</p><code>index.html</code></div>
+        </div>
+        <div class="verdict">
+          <span class="pill ok">p95 &lt; P95_MS → exit 0</span>
+          <span class="pill ok">errors ≤ MAX_ERROR_PERCENT → exit 0</span>
+          <span class="pill ko">any assertion false → exit 1 · red build</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="why">
+    <div class="wrap">
+      <h2>Why this structure</h2>
+      <p class="intro">Each rule comes from the Gatling documentation or the literature behind it.</p>
+      <div class="tablewrap">
+      <table>
+        <tr><th>Principle</th><th>Applied as</th><th>Source</th></tr>
+        <tr><td>Simulation = what runs · scenario = what a user does · request = how to call</td><td><code>simulations/</code> → <code>scenarios/</code> → <code>endpoints/</code>, each request defined once</td><td><a href="https://docs.gatling.io/concepts/simulation/">Simulation</a>, <a href="https://docs.gatling.io/concepts/scenario/">Scenario</a></td></tr>
+        <tr><td>Nothing hardcoded that changes per run</td><td><code>TestConfig</code>: -D flag → env var → default, validated</td><td><a href="https://docs.gatling.io/guides/optimize-scripts/passing-parameters/">Passing parameters</a></td></tr>
+        <tr><td>Open workload model for public-facing systems</td><td>Every profile injects users per second</td><td><a href="https://docs.gatling.io/concepts/injection/">Injection</a> · <a href="https://www.usenix.org/conference/nsdi-06/open-versus-closed-cautionary-tale">Schroeder et al., NSDI 2006</a></td></tr>
+        <tr><td>Check the content, not just the status</td><td><code>jsonPath("$.id").is("#{productId}")</code> on every request</td><td><a href="https://docs.gatling.io/concepts/checks/">Checks</a></td></tr>
+        <tr><td>Pass/fail on percentiles, automatically</td><td>Global p95 + error %, per-request rule for checkout</td><td><a href="https://docs.gatling.io/concepts/assertions/">Assertions</a> · <a href="https://sre.google/sre-book/service-level-objectives/">Google SRE: SLOs</a></td></tr>
+        <tr><td>Data from feeders, not from code</td><td>CSV + <code>Feeders</code>, validated by unit tests</td><td><a href="https://docs.gatling.io/concepts/session/feeders/">Feeders</a></td></tr>
+        <tr><td>Reproducible build</td><td>Maven Wrapper, pinned versions, Dependabot</td><td><a href="https://maven.apache.org/tools/wrapper/">Maven Wrapper</a></td></tr>
+      </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="profiles">
+    <div class="wrap">
+      <h2>One simulation, four kinds of test</h2>
+      <p class="intro">The load <em>shape</em> is picked with <code>-Dprofile</code>. Every shape is an open model: users arrive at a rate, as they do on a real API, so a slow system shows up as growing latency.</p>
+      <div class="grid g4">
+        <div class="card">
+          <h3>smoke</h3>
+          <svg viewBox="0 0 200 70" preserveAspectRatio="none"><path d="M0 68 L20 68 L22 10 L30 10 L32 68 L200 68 Z"/></svg>
+          <p class="q">Does it work at all?</p>
+          <p><code>users</code> at once, one pass. Runs on every push.</p>
+        </div>
+        <div class="card">
+          <h3>load</h3>
+          <svg viewBox="0 0 200 70" preserveAspectRatio="none"><path d="M0 68 L50 22 L190 22 L190 68 Z"/></svg>
+          <p class="q">Does it hold the expected traffic?</p>
+          <p>Ramp to <code>rate</code>/s, then hold for <code>durationSeconds</code>.</p>
+        </div>
+        <div class="card">
+          <h3>stress</h3>
+          <svg viewBox="0 0 200 70" preserveAspectRatio="none"><path d="M0 68 L0 56 L40 56 L50 44 L90 44 L100 30 L140 30 L150 14 L195 14 L195 68 Z"/></svg>
+          <p class="q">Where does it start to break?</p>
+          <p>4 steps: <code>rate</code>, 2×, 3×, 4×.</p>
+        </div>
+        <div class="card">
+          <h3>spike</h3>
+          <svg viewBox="0 0 200 70" preserveAspectRatio="none"><path d="M0 68 L0 50 L80 50 L95 6 L110 50 L200 50 L200 68 Z"/></svg>
+          <p class="q">Does it survive a burst, and recover?</p>
+          <p>Steady <code>rate</code>, a burst of <code>users</code>, steady again.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tested">
+    <div class="wrap">
+      <h2>The framework is tested too</h2>
+      <p class="intro">A load test that passes when the API is broken is worse than no test. <code>./mvnw test</code> runs 24 tests offline in about 30 seconds. The integration tests run the real simulations, through Gatling's own entry point, against a strict local stub of the API.</p>
+      <div class="grid g4">
+        <div class="card"><h3>Healthy API</h3><p>Smoke, Example and Ecommerce exit <b>0</b>. The stub saw the CSV terms, the session id in the cart and the token on checkout.</p></div>
+        <div class="card"><h3>Wrong body</h3><p>200 OK with another product id. Exit <b>2</b>: the content check catches it.</p></div>
+        <div class="card"><h3>Slow API</h3><p>400 ms responses against a 250 ms p95. Exit <b>2</b>: the latency SLO breaks the build.</p></div>
+        <div class="card"><h3>Failed checkout</h3><p>Global error budget at 50% still passes, but the per-request checkout rule fails. Exit <b>2</b>.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="first">
+    <div class="wrap">
+      <h2>Your first test, in four steps</h2>
+      <p class="intro">The finished file is <code>ExampleSimulation.scala</code>. Copy it, rename it and change the request: everything else comes from <code>BaseSimulation</code>.</p>
+      <div class="steps">
+        <div class="step"><div>
+          <h3>Put the data that varies in a CSV</h3>
+          <p class="muted">The first line is the column name, and the column name becomes a session variable.</p>
+<pre><span class="c"># src/test/resources/data/search-terms.csv</span>
+searchTerm
+bag
+bottle</pre>
+        </div></div>
+        <div class="step"><div>
+          <h3>Write the request and its checks</h3>
+          <p class="muted">A name for the report, the call, and proof that it worked: status <em>and</em> body.</p>
+<pre><span class="k">private val</span> searchProducts =
+  http(<span class="s">"Search products"</span>)
+    .get(<span class="s">"/products"</span>)
+    .queryParam(<span class="s">"search"</span>, <span class="s">"#{searchTerm}"</span>)
+    .check(status.is(<span class="k">200</span>))
+    .check(jsonPath(<span class="s">"$.products[*].id"</span>).count.gt(<span class="k">0</span>))</pre>
+        </div></div>
+        <div class="step"><div>
+          <h3>Chain it into a scenario and run it</h3>
+          <p class="muted">What one virtual user does. <code>run(...)</code> adds the load profile and the assertions.</p>
+<pre><span class="k">class</span> ExampleSimulation <span class="k">extends</span> BaseSimulation {
+  <span class="c">// ...data and request from above</span>
+  <span class="k">private val</span> search = scenario(<span class="s">"Search"</span>).feed(terms).exec(searchProducts).pause(<span class="k">1</span>)
+  run(search)
+}</pre>
+        </div></div>
+        <div class="step"><div>
+          <h3>Run it, then make it fail on purpose once</h3>
+          <p class="muted">Change <code>status.is(200)</code> to <code>201</code>: the run must end in <code>BUILD FAILURE</code>. A check that can't fail proves nothing.</p>
+<pre>.\mvnw.cmd gatling:test <span class="s">"-Dgatling.simulationClass=perf.simulations.ExampleSimulation"</span>
+.\mvnw.cmd gatling:test <span class="s">"-Dgatling.simulationClass=perf.simulations.ExampleSimulation"</span> <span class="s">"-Dprofile=load"</span> <span class="s">"-Drate=2"</span></pre>
+        </div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="run">
+    <div class="wrap">
+      <h2>Run it anywhere, the same way</h2>
+      <p class="intro">Every setting is also an environment variable, so Docker, Jenkins and GitHub Actions pass <code>PROFILE</code>, <code>RATE</code>… directly. No command line is built by string interpolation.</p>
+      <div class="grid g2">
+        <div class="card">
+          <h3>Local</h3>
+<pre>.\mvnw.cmd test          <span class="c"># unit + integration</span>
+.\mvnw.cmd gatling:test  <span class="c"># smoke</span></pre>
+        </div>
+        <div class="card">
+          <h3>Docker</h3>
+<pre>docker build -t qa-perf-gatling .
+docker run --rm -e PROFILE=load -e RATE=5 \
+  -v "$PWD/target:/app/target" qa-perf-gatling</pre>
+        </div>
+        <div class="card">
+          <h3>Jenkins</h3>
+          <p>Pipeline from SCM → <code>Jenkinsfile</code>. <b>Build with Parameters</b>: simulation, profile, rate, thresholds. Unit results in <em>Test Result</em>, Gatling report archived.</p>
+        </div>
+        <div class="card">
+          <h3>GitHub Actions</h3>
+          <p><code>tests (JDK 21, 25) → smoke → quality-gate</code> on every push. <b>Run workflow</b> for heavier runs. Report in the <code>gatling-report</code> artifact.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="config">
+    <div class="wrap">
+      <h2>Configuration</h2>
+      <p class="intro">Read from <code>-Dkey</code>, then the <code>KEY</code> environment variable, then the default. A bad value stops the run before the first request and names the key.</p>
+      <div class="tablewrap">
+      <table>
+        <tr><th>Property</th><th>Env var</th><th>Default</th><th>Meaning</th></tr>
+        <tr><td><code>gatling.simulationClass</code></td><td>–</td><td><code>…SmokeSimulation</code></td><td>Simulation to run</td></tr>
+        <tr><td><code>baseUrl</code></td><td><code>BASE_URL</code></td><td>demo API</td><td>API under test</td></tr>
+        <tr><td><code>profile</code></td><td><code>PROFILE</code></td><td><code>smoke</code></td><td>smoke · load · stress · spike</td></tr>
+        <tr><td><code>users</code></td><td><code>USERS</code></td><td>1</td><td>smoke: at once · spike: burst size</td></tr>
+        <tr><td><code>rate</code></td><td><code>RATE</code></td><td>2</td><td>new users per second</td></tr>
+        <tr><td><code>rampSeconds</code> / <code>durationSeconds</code></td><td><code>RAMP_SECONDS</code> / <code>DURATION_SECONDS</code></td><td>10 / 30</td><td>ramp-up / time at target</td></tr>
+        <tr><td><code>pauseMinMs</code> / <code>pauseMaxMs</code></td><td><code>PAUSE_MIN_MS</code> / <code>PAUSE_MAX_MS</code></td><td>500 / 1500</td><td>think time</td></tr>
+        <tr><td><code>p95Ms</code></td><td><code>P95_MS</code></td><td>3000</td><td><b>fails the run</b> above this p95</td></tr>
+        <tr><td><code>maxErrorPercent</code></td><td><code>MAX_ERROR_PERCENT</code></td><td>1</td><td><b>fails the run</b> above this error %</td></tr>
+      </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    qa-perf-gatling · a reference proof of concept for Gatling + Scala performance tests.
+    The target is Gatling's public demo API (<code>api-ecomm.gatling.io</code>): keep the load small and point <code>BASE_URL</code> at your own environment for real tests.
+  </div>
+</footer>
+
+</body>
+</html>
