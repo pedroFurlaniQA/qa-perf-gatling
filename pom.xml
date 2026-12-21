@@ -19,7 +19,7 @@
     <gatling.version>3.16.1</gatling.version>
     <scalatest.version>3.2.20</scalatest.version>
 
-    <gatling-maven-plugin.version>4.22.4</gatling-maven-plugin.version>
+    <gatling-maven-plugin.version>4.23.0</gatling-maven-plugin.version>
     <scala-maven-plugin.version>4.10.1</scala-maven-plugin.version>
     <scalatest-maven-plugin.version>2.2.0</scalatest-maven-plugin.version>
     <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
