@@ -16,7 +16,7 @@
     <!-- Simulation run by `./mvnw gatling:test` when none is given on the command line -->
     <gatling.simulationClass>perf.simulations.SmokeSimulation</gatling.simulationClass>
 
-    <gatling.version>3.16.1</gatling.version>
+    <gatling.version>3.17.0</gatling.version>
     <scalatest.version>3.2.20</scalatest.version>
 
     <gatling-maven-plugin.version>4.22.4</gatling-maven-plugin.version>
